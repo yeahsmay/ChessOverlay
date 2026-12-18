@@ -22,7 +22,8 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager --licenses <<< "y"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --licenses <<< "y" || true
           sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
       - name: Setup Gradle
