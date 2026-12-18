@@ -9,12 +9,15 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.IBinder
+import android.util.Log
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
 import java.util.zip.GZIPInputStream
 
 class ChessOverlayService : Service() {
+    companion object { const val TAG = "ChessOverlay" }
+
     private var wm: WindowManager? = null
     private var overlay: OverlayView? = null
     private var mediaProjection: MediaProjection? = null
@@ -25,19 +28,27 @@ class ChessOverlayService : Service() {
     private var lastAnalysisTime = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
-        val data = intent?.getParcelableExtra<Intent>("data")
-        if (data != null) startOverlay(resultCode, data)
+        Log.d(TAG, "onStartCommand called")
+        try {
+            val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
+            val data = intent?.getParcelableExtra<Intent>("data")
+            if (data != null) startOverlay(resultCode, data)
+        } catch (t: Throwable) {
+            Log.e(TAG, "startOverlay failed", t)
+        }
         return START_STICKY
     }
 
     private fun startOverlay(resultCode: Int, data: Intent) {
+        Log.d(TAG, "startOverlay begin")
+
         val channel = NotificationChannel("ov", "Overlay", NotificationManager.IMPORTANCE_LOW)
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
         val notif = NotificationCompat.Builder(this, "ov")
             .setContentTitle("Chess Overlay").setContentText("Running")
             .setSmallIcon(android.R.drawable.ic_menu_info_details).build()
         startForeground(1, notif)
+        Log.d(TAG, "foreground started")
 
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         overlay = OverlayView(this).apply {
@@ -51,20 +62,35 @@ class ChessOverlayService : Service() {
                 PixelFormat.TRANSLUCENT
             )
         }
-        wm?.addView(overlay, overlay?.layoutParams)
+        try {
+            wm?.addView(overlay, overlay?.layoutParams)
+            Log.d(TAG, "overlay view added")
+        } catch (t: Throwable) {
+            Log.e(TAG, "addView failed", t)
+            return
+        }
 
         val sf = applicationContext.filesDir.resolve("stockfish")
         if (!sf.exists()) {
+            Log.d(TAG, "extracting stockfish")
             GZIPInputStream(assets.open("stockfish.gz")).use { ins ->
                 sf.outputStream().use { ins.copyTo(it) }
             }
             sf.setExecutable(true)
         }
-        engine = UciEngine(ProcessBuilder(sf.absolutePath).start())
-        engine?.setStrength(2400, 3)
+        try {
+            engine = UciEngine(ProcessBuilder(sf.absolutePath).start())
+            engine?.setStrength(2400, 3)
+            Log.d(TAG, "engine started")
+        } catch (t: Throwable) {
+            Log.e(TAG, "engine start failed", t)
+        }
 
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         mediaProjection = mpm.getMediaProjection(resultCode, data)
+        mediaProjection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() { Log.d(TAG, "MediaProjection stopped") }
+        }, null)
 
         val dm = resources.displayMetrics
         val w = dm.widthPixels; val h = dm.heightPixels
@@ -75,6 +101,7 @@ class ChessOverlayService : Service() {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 reader.surface, null, null
             )
+            Log.d(TAG, "virtualDisplay created")
             reader.setOnImageAvailableListener({ ir ->
                 val image = ir.acquireLatestImage() ?: return@setOnImageAvailableListener
                 val now = System.currentTimeMillis()
@@ -97,7 +124,6 @@ class ChessOverlayService : Service() {
         val results = engine?.analyze(fen, depth = 12, multiPv = 3) ?: return
         if (results.isEmpty()) return
 
-        // Koordinat board chess.com lu: mulai ~30% tinggi, ukuran = lebar layar
         val boardSize = sw.toFloat()
         val bx = 0f
         val by = sh * 0.30f
