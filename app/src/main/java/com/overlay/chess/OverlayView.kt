@@ -14,6 +14,10 @@ class OverlayView(ctx: Context) : View(ctx) {
         color = Color.WHITE; textSize = 32f; isFakeBoldText = true
         setShadowLayer(4f, 0f, 0f, Color.BLACK)
     }
+    private val debugPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.GREEN; textSize = 40f; isFakeBoldText = true
+        setShadowLayer(4f, 0f, 0f, Color.BLACK)
+    }
 
     var boardX = 0f; var boardY = 0f; var cellSize = 0f
     var moves: List<String> = emptyList()
@@ -21,6 +25,7 @@ class OverlayView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        canvas.drawText("OVERLAY ACTIVE", 50f, 100f, debugPaint)
         if (cellSize <= 0f) return
 
         moves.forEachIndexed { i, mv ->

@@ -93,14 +93,14 @@ class ChessOverlayService : Service() {
     }
 
     private suspend fun analyzeFrame(bitmap: Bitmap, sw: Int, sh: Int) {
-        // *placeholder FEN — ganti dengan template match board capture di next step*
         val fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
         val results = engine?.analyze(fen, depth = 12, multiPv = 3) ?: return
         if (results.isEmpty()) return
 
-        val boardSize = sw
+        // Koordinat board chess.com lu: mulai ~30% tinggi, ukuran = lebar layar
+        val boardSize = sw.toFloat()
         val bx = 0f
-        val by = ((sh - boardSize) / 2).toFloat()
+        val by = sh * 0.30f
 
         withContext(Dispatchers.Main) {
             overlay?.apply {
